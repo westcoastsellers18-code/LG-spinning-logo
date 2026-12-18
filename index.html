@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spinning logo</title>
+<meta name="claude:search" content="A full-screen spinning 3D logo display for portrait hologram screens and TVs. A logo with real thickness turns slowly over a pure black background with a soft glow and a floor reflection, and viewers can flick it to spin it faster. A settings panel lets you load your own logo image and set speed, depth, glow and size, then copy the app URL. Also called a logo spinner, rotating brand display or attract loop.">
+<style>
+:root{color-scheme:dark;--accent:#3cc8ff}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+body{font:16px/1.4 Inter,system-ui,sans-serif;color:#eee}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;transform-origin:0 0;background:#000;overflow:hidden}
+.glow{position:absolute;left:50%;top:var(--y);width:1100px;height:1100px;margin:-550px 0 0 -550px;border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 38%,transparent),color-mix(in srgb,var(--accent) 10%,transparent) 55%,transparent);pointer-events:none;opacity:var(--glowA)}
+.persp{position:absolute;left:50%;top:var(--y);width:0;height:0;perspective:2600px}
+.spin{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.spin img{position:absolute;display:block;pointer-events:none;backface-visibility:visible;-webkit-user-drag:none}
+#refl{position:absolute;inset:0;transform:scaleY(-1);transform-origin:50% var(--floor);opacity:.28;
+  -webkit-mask-image:linear-gradient(to top,#000 calc(100% - var(--floor) - 380px),transparent calc(100% - var(--floor) + 40px));
+  mask-image:linear-gradient(to top,#000 calc(100% - var(--floor) - 380px),transparent calc(100% - var(--floor) + 40px))}
+.floor{position:absolute;left:50%;top:var(--floor);width:760px;height:120px;margin-left:-380px;border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 45%,transparent),transparent);opacity:calc(var(--glowA) * .8)}
+.ring{position:absolute;left:50%;top:var(--floor);width:640px;height:90px;margin:-45px 0 0 -320px;border-radius:50%;
+  border:3px solid color-mix(in srgb,var(--accent) 70%,transparent);box-shadow:0 0 30px var(--accent);opacity:calc(var(--glowA) * .55)}
+#hint{position:absolute;left:0;right:0;bottom:140px;text-align:center;font-size:34px;letter-spacing:.02em;color:#bbb;opacity:0;transition:opacity 1.2s}
+#hint.on{opacity:.8}
+</style>
+<div id="stage">
+  <div class="glow"></div>
+  <div id="refl"><div class="persp"><div class="spin" id="spinR"></div></div></div>
+  <div class="floor"></div>
+  <div class="ring"></div>
+  <div class="persp"><div class="spin" id="spinA"></div></div>
+  <div id="hint">Flick the logo to spin it</div>
+</div>
+
+<style>
+#gear{position:fixed;right:14px;top:14px;width:48px;height:48px;border-radius:50%;border:1px solid #333;background:#111c;color:#ddd;font-size:22px;cursor:pointer;z-index:5}
+#panel{position:fixed;right:14px;top:72px;width:min(340px,calc(100vw - 28px));max-height:calc(100vh - 90px);overflow:auto;background:#121417f2;border:1px solid #2a2e33;border-radius:14px;padding:18px;z-index:5;display:none}
+#panel.open{display:block}
+#panel h2{font-size:18px;margin-bottom:4px}
+#panel p{font-size:13px;color:#9aa;margin-bottom:12px}
+#panel label{display:block;font-size:14px;margin:12px 0 4px;color:#ccd}
+#panel input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+#panel input[type=color]{width:100%;height:40px;border:0;background:none}
+#panel input[type=text]{width:100%;font-size:14px;padding:8px;background:#0b0c0e;color:#eee;border:1px solid #333;border-radius:8px}
+.row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn{flex:1;min-height:44px;border-radius:10px;border:1px solid #3a3f45;background:#1d2126;color:#eee;font-size:14px;cursor:pointer;padding:0 10px}
+.btn.pri{background:var(--accent);color:#001018;border-color:transparent;font-weight:600}
+.btn:focus-visible,#gear:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:12px}
+#drop{position:fixed;inset:0;border:6px dashed var(--accent);display:none;z-index:6;pointer-events:none}
+body.kiosk #gear,body.kiosk #panel{display:none!important}
+body.kiosk{cursor:none}
+</style>
+<button id="gear" aria-label="Settings">⚙</button>
+<div id="panel">
+  <h2>Spinning logo</h2>
+  <p>Sample logo shown until you load yours. A transparent PNG works best.</p>
+  <label for="preset">Logo</label>
+  <select id="preset" style="width:100%;min-height:44px;font-size:16px;background:#0b0c0e;color:#eee;border:1px solid #333;border-radius:8px;padding:0 8px"></select>
+  <div class="row"><button class="btn pri" id="pick">Load logo image…</button><input type="file" id="file" accept="image/*" hidden></div>
+  <label for="logoUrl">Logo URL (paste a link to the image)</label>
+  <input type="text" id="logoUrl" placeholder="logo.png">
+  <label for="speed">Seconds per turn: <b id="speedV"></b></label>
+  <input type="range" id="speed" min="2" max="30" step="1">
+  <label for="depth">Thickness: <b id="depthV"></b></label>
+  <input type="range" id="depth" min="0" max="80" step="2">
+  <label for="size">Size: <b id="sizeV"></b></label>
+  <input type="range" id="size" min="30" max="95" step="1">
+  <label for="ypos">Height on screen: <b id="yposV"></b></label>
+  <input type="range" id="ypos" min="25" max="60" step="1">
+  <label for="glow">Glow strength: <b id="glowV"></b></label>
+  <input type="range" id="glow" min="0" max="100" step="5">
+  <label for="color">Glow colour</label>
+  <input type="color" id="color">
+  <label class="chk"><input type="checkbox" id="reflect"> Floor reflection</label>
+  <label class="chk"><input type="checkbox" id="mirror"> Show back side mirrored</label>
+  <label class="chk"><input type="checkbox" id="touch"> Allow flick to spin</label>
+  <div class="row"><button class="btn" id="copy">Copy app URL</button><button class="btn" id="kioskBtn">Preview kiosk</button></div>
+  <p id="msg" style="margin-top:10px"></p>
+</div>
+<div id="drop"></div>
+
+<script>
+{
+// Logo presets. Each one points at an image file and sets a matching glow colour.
+// "file" can be a file in the repo (e.g. "logos/lg.png") or a full https:// link.
+const PRESETS = {
+  lg:     { name: 'LG',            file: 'logos/lg.png', color: '#a50034' },
+  custom: { name: 'My logo (logo.png)', file: 'logo.png', color: '#3cc8ff' }
+};
+const Q = new URLSearchParams(location.search);
+const num = (k, d) => Q.has(k) && !isNaN(+Q.get(k)) ? +Q.get(k) : d;
+const P = PRESETS[Q.get('preset')] || null;
+const S = {
+  preset: P ? Q.get('preset') : '',
+  logo: Q.get('logo') || (P ? P.file : 'logo.png'),
+  speed: num('speed', 8),        // seconds per full turn
+  depth: num('depth', 36),       // thickness in px (at 1080 wide)
+  size: num('size', 68),         // % of screen width
+  y: num('y', 42),               // % from top
+  glow: num('glow', 60),
+  color: Q.get('color') ? '#' + Q.get('color').replace('#','') : (P ? P.color : '#3cc8ff'),
+  reflect: Q.get('reflect') !== '0',
+  mirror: Q.get('mirror') === '1',
+  touch: Q.get('touch') !== '0'
+};
+const kiosk = Q.has('kiosk');
+if (kiosk) document.body.classList.add('kiosk');
+
+// Sample mark shown when no logo is found (a generic emblem, not a real brand)
+const SAMPLE = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe3ff"/><stop offset="1" stop-color="#2a7cff"/></linearGradient></defs>
+<circle cx="300" cy="300" r="270" fill="none" stroke="url(#g)" stroke-width="44"/>
+<path d="M300 120 L455 390 H145 Z" fill="url(#g)"/>
+<circle cx="300" cy="318" r="52" fill="#000"/>
+</svg>`);
+
+const stage = document.getElementById('stage');
+const spinA = document.getElementById('spinA'), spinR = document.getElementById('spinR');
+const refl = document.getElementById('refl');
+let src = S.logo, imgW = 600, imgH = 600, ready = false;
+
+function fit() {
+  const s = Math.min(innerWidth / 1080, innerHeight / 1920);
+  stage.style.transform = `scale(${s}) translate(-50%,-50%)`;
+}
+addEventListener('resize', fit); fit();
+
+function build(el) {
+  const w = 1080 * S.size / 100, h = w * imgH / imgW;
+  const n = S.depth > 0 ? Math.max(2, Math.round(S.depth / 1.5)) : 1;
+  let html = '';
+  for (let i = 0; i < n; i++) {
+    const z = n === 1 ? 0 : S.depth / 2 - (S.depth * i) / (n - 1);
+    const outer = i === 0 || i === n - 1;
+    const back = i === n - 1 && n > 1;
+    const flip = back && !S.mirror ? ' scaleX(-1)' : '';
+    const b = outer ? 1 : 0.32 + 0.18 * Math.sin(Math.PI * i / (n - 1));
+    html += `<img src="${src}" alt="" style="width:${w}px;height:${h}px;left:${-w/2}px;top:${-h/2}px;transform:translateZ(${z}px)${flip};filter:brightness(${b.toFixed(2)})${outer ? '' : ' saturate(1.2)'}">`;
+  }
+  el.innerHTML = html;
+  return h;
+}
+
+function layout() {
+  const root = document.documentElement.style;
+  root.setProperty('--accent', S.color);
+  root.setProperty('--glowA', S.glow / 100);
+  const yPx = 1920 * S.y / 100;
+  const h = build(spinA);
+  const floor = yPx + h / 2 + 90;
+  stage.style.setProperty('--y', yPx + 'px');
+  stage.style.setProperty('--floor', floor + 'px');
+  refl.style.display = S.reflect ? '' : 'none';
+  if (S.reflect) build(spinR);
+}
+
+function load(url) {
+  const im = new Image();
+  im.onload = () => { src = url; imgW = im.naturalWidth || 600; imgH = im.naturalHeight || 600; ready = true; layout(); };
+  im.onerror = () => { if (url !== SAMPLE) load(SAMPLE); };
+  im.src = url;
+}
+load(S.logo);
+
+// Spin loop with flick momentum
+let angle = 0, vel = 0, last = performance.now(), dragging = false, lastX = 0, lastT = 0, dragV = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function base() { return reduce ? 0 : 360 / S.speed; } // deg per second
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!dragging) {
+    vel += (base() - vel) * Math.min(1, dt * 0.8);   // ease back to auto speed
+    angle += vel * dt;
+  }
+  const tilt = Math.sin(now / 2400) * 4;
+  const t = `rotateX(${tilt}deg) rotateY(${angle % 360}deg)`;
+  spinA.style.transform = t;
+  if (S.reflect) spinR.style.transform = t;
+  requestAnimationFrame(tick);
+}
+vel = base();
+requestAnimationFrame(tick);
+
+stage.addEventListener('pointerdown', e => {
+  if (!S.touch) return;
+  dragging = true; lastX = e.clientX; lastT = performance.now(); dragV = 0;
+  stage.setPointerCapture(e.pointerId);
+  hint.classList.remove('on'); idle();
+});
+stage.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const now = performance.now(), dx = e.clientX - lastX, dt = Math.max(1, now - lastT) / 1000;
+  const k = 0.35 * 1080 / innerWidth * Math.min(innerWidth / 1080, innerHeight / 1920) ** 0;
+  angle += dx * 0.4;
+  dragV = dragV * 0.6 + (dx * 0.4 / dt) * 0.4;
+  lastX = e.clientX; lastT = now;
+});
+const end = () => { if (!dragging) return; dragging = false; vel = Math.max(-2000, Math.min(2000, dragV)); };
+stage.addEventListener('pointerup', end);
+stage.addEventListener('pointercancel', end);
+
+// Show a gentle hint after a while with no touch
+const hint = document.getElementById('hint');
+let idleT;
+function idle() { clearTimeout(idleT); idleT = setTimeout(() => { if (S.touch) hint.classList.add('on'); setTimeout(() => hint.classList.remove('on'), 5000); idle(); }, 45000); }
+idle();
+
+// Settings panel
+const $ = id => document.getElementById(id);
+const panel = $('panel');
+$('gear').onclick = () => panel.classList.toggle('open');
+const sliders = [['speed','speed',v=>v+' s'],['depth','depth',v=>v+' px'],['size','size',v=>v+'%'],['ypos','y',v=>v+'%'],['glow','glow',v=>v+'%']];
+for (const [id, key, f] of sliders) {
+  const el = $(id); el.value = S[key]; $(id+'V').textContent = f(S[key]);
+  el.oninput = () => { S[key] = +el.value; $(id+'V').textContent = f(S[key]); if (key !== 'speed') layout(); };
+}
+$('color').value = S.color; $('color').oninput = e => { S.color = e.target.value; layout(); };
+for (const k of ['reflect','mirror','touch']) { $(k).checked = S[k]; $(k).onchange = e => { S[k] = e.target.checked; layout(); }; }
+const sel = $('preset');
+sel.innerHTML = '<option value="">Sample emblem</option>' + Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
+sel.value = S.preset;
+sel.onchange = () => {
+  const p = PRESETS[sel.value];
+  S.preset = sel.value;
+  S.logo = p ? p.file : 'logo.png';
+  if (p) { S.color = p.color; $('color').value = p.color; }
+  $('logoUrl').value = '';
+  load(p ? p.file : SAMPLE);
+  $('msg').textContent = p ? 'If the logo doesn’t show, add the image file at "' + p.file + '" in the repo.' : '';
+};
+$('logoUrl').value = Q.get('logo') || '';
+$('logoUrl').onchange = e => { S.logo = e.target.value.trim() || 'logo.png'; load(S.logo); };
+$('pick').onclick = () => $('file').click();
+function useFile(f) {
+  if (!f || !f.type.startsWith('image/')) return;
+  const r = new FileReader();
+  r.onload = () => { load(r.result); $('msg').textContent = 'Loaded "' + f.name + '" for this preview. To use it on the unit, host it next to index.html as logo.png (or set its URL above).'; };
+  r.readAsDataURL(f);
+}
+$('file').onchange = e => useFile(e.target.files[0]);
+const drop = $('drop');
+addEventListener('dragover', e => { e.preventDefault(); drop.style.display = 'block'; });
+addEventListener('dragleave', e => { if (!e.relatedTarget) drop.style.display = 'none'; });
+addEventListener('drop', e => { e.preventDefault(); drop.style.display = 'none'; useFile(e.dataTransfer.files[0]); });
+
+function appUrl(k) {
+  const p = new URLSearchParams();
+  if (S.preset) p.set('preset', S.preset);
+  const def = S.preset ? PRESETS[S.preset].file : 'logo.png';
+  if (S.logo && S.logo !== def && !S.logo.startsWith('data:')) p.set('logo', S.logo);
+  p.set('speed', S.speed); p.set('depth', S.depth); p.set('size', S.size); p.set('y', S.y);
+  p.set('glow', S.glow); p.set('color', S.color.replace('#',''));
+  if (!S.reflect) p.set('reflect','0'); if (S.mirror) p.set('mirror','1'); if (!S.touch) p.set('touch','0');
+  if (k) p.set('kiosk','');
+  return location.origin + location.pathname + '?' + p.toString().replace('kiosk=', 'kiosk');
+}
+$('copy').onclick = async () => {
+  const u = appUrl(true);
+  try { await navigator.clipboard.writeText(u); $('msg').textContent = 'Copied: ' + u; }
+  catch { $('msg').textContent = u; }
+};
+$('kioskBtn').onclick = () => { document.body.classList.add('kiosk'); $('msg').textContent = ''; setTimeout(() => addEventListener('keydown', function k(e){ if (e.key === 'Escape') { document.body.classList.remove('kiosk'); removeEventListener('keydown', k); } }), 0); };
+}
+</script>
+</body>
+</html>
